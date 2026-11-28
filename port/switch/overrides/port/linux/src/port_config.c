@@ -1234,11 +1234,29 @@ static const struct config_setting config_settings[] =
 		"Chupathingy can read it (Steam and the Xbox Game Bar may keep it for\n"
 		"themselves)." },
 #endif
+#ifdef HALO_SWITCH_CONSOLE
+	/* (the Switch's menus take the button marked A as A,
+	controls.nintendo_menu_buttons: the Guide's as well) */
+	{ "delta.confirm_button", _config_string, "\"right\"", "HALO_DELTA_CONFIRM_BUTTON", _environment_value,
+		_platform_all,
+		"The button that picks in the Delta Guide: \"right\", the one marked\n"
+		"A, as the Switch's own menus have it (the bottom one goes back), or\n"
+		"\"bottom\", as on an Xbox controller. The game's menus follow\n"
+		"controls.nintendo_menu_buttons." },
+	{ "controls.nintendo_menu_buttons", _config_boolean, "true", "HALO_NINTENDO_MENU_BUTTONS", _environment_value,
+		_platform_all,
+		"The menus' buttons as the Switch's own menus have them: the button\n"
+		"marked A (on the right) chooses and the one marked B (at the bottom)\n"
+		"goes back. false: as on an Xbox controller, the bottom button chooses\n"
+		"and the right one goes back. A game's controls are the same either\n"
+		"way, and the Delta Guide has its own (delta.confirm_button)." },
+#else
 	{ "delta.confirm_button", _config_string, "\"bottom\"", "HALO_DELTA_CONFIRM_BUTTON", _environment_value,
 		_platform_all,
 		"The button that picks in the Delta Guide: \"bottom\", the Xbox's A,\n"
 		"or \"right\", as Nintendo's pads have it (the bottom one goes back).\n"
 		"The game's own menus keep the Xbox's." },
+#endif
 	{ "delta.rumble", _config_boolean, "false", "HALO_DELTA_RUMBLE", _environment_value, _platform_all,
 		"A short buzz on the controller when a press in the Delta Guide can do\n"
 		"nothing there. Off by default, as the game's own menus have none." },

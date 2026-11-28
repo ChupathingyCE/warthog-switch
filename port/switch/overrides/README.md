@@ -96,7 +96,9 @@ Guide), and the screenshot and clip rows written in the Switch's
 config.toml, `controls.capture_buttons` on (Minus and a stick: the Capture
 button is the system's). Each of the Switch's rows stands in for one of
 the game's alone, so rows the game adds beside them (0.9.2a's
-`delta.confirm_button` and `delta.rumble`) reach the Switch as they are.
+`delta.confirm_button` and `delta.rumble`) reach the Switch as they are;
+and `controls.nintendo_menu_buttons`, for `xinput_sdl.c` below, with
+`delta.confirm_button` "right" by default on the Switch to match it.
 
 - Base: upstream `25552b2a` (v0.9.2a). The game's `tools/version.py` names
   `port_config.c` among the units built with the version's defines; the
@@ -143,6 +145,75 @@ own from `xgpu_mcc_texture_source`.
 
 - Base: upstream `25552b2a` (v0.9.2a).
 - Upstream: with the capabilities above.
+
+## source/saved games/game_state.c
+
+## source/saved games/game_state.h
+
+## source/objects/objects.c
+
+## source/objects/widgets/glow.c
+
+## source/effects/effects.c
+
+## source/hs/hs_runtime.c
+
+## source/cutscene/recorded_animations.c
+
+## source/interface/hud_messaging.c
+
+## source/rasterizer/rasterizer_cinematics.c
+
+## source/structures/structure_detail_objects.c
+
+## port/linux/src/xbox_files.c
+
+Saved games that load wherever the Xbox memory window lies. A saved game is
+the game state's memory as it was, its addresses into the window where it
+was written, and the Switch places the window wherever 256 MB is free, which
+changes from run to run (`port/switch/host/host_memory.c`). Upstream names the
+file for the window's address (`savegame-54000000.bin`), so a checkpoint or
+Save and Quit was lost whenever the window landed elsewhere, and the card
+filled with 21 MB files no run read. Now the header keeps where the game
+state was (`layout_address`, one of its unused words), and
+`game_state_image_accept` moves the image's addresses by the window's
+distance before checking and taking it: `game_state.c` its containers (data
+arrays, the objects pool and its blocks, the lruv cache), and each module
+what else holds one, through `game_state_relocate`: the object headers, the
+glows' particle lists, script threads' stacks and string globals, recorded
+animations' event streams, the HUD messages, the video effect's bitmaps. An
+effect with an impulse field (none has one) is not moved, and its saved game
+not taken. `structure_detail_objects_flush` forgets the second player's cells
+too, so they are built again. `xbox_files.c` keeps the game's own name,
+`savegame.bin`, and renames an older build's save of this run's address to
+it; the host deletes the other address-named ones when the game writes its
+own (`port/switch/host/host_syscall.c`).
+
+- From halo-ce-universal's 9b1fe6c77 (tested there with cores of a30, b30
+  and c10 taken with the window moved), without its image shift and MCC tag
+  shift, which this game does not have: the game's image, Custom Edition's
+  and MCC's tags are at the same place in every run.
+- Base: upstream `25552b2a` (v0.9.2a).
+- Upstream: pull request to be opened; Android's window moves as well.
+
+## port/linux/src/xinput_sdl.c
+
+The menus' A and B as the Switch's own menus have them
+(`controls.nintendo_menu_buttons`, on by default): the button marked A (on
+the right) chooses and the one marked B (at the bottom) goes back, in the
+menus and the carnage report; a game's controls keep them by place. A face
+button held as the swap starts or ends counts as up until it is let go of,
+so the A that chose a level is not a melee. Not while the Delta Guide has the
+input, whose `delta.confirm_button` (the Switch's default "right", in
+`port_config.c`) says how its own are pressed. `platform_menu_buttons_swapped`
+tells `port/switch/guest/ui_overlay_dk.c`, which draws the Chupathingy
+menus' A and B as the buttons that press them; the Xbox menus' pictures are
+ui.map's A and B, right as they are.
+
+- From halo-ce-universal's f96c2a204.
+- Needs: `port_config.c` (the setting).
+- Base: upstream `25552b2a` (v0.9.2a).
+- Upstream: pull request to be opened.
 
 The first was `source/memory/data.c` (the data arrays' address under the
 moved window, for checkpoints, cutscene skips and the dynamic lights), from

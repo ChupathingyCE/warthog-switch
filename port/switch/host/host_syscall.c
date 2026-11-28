@@ -18,6 +18,8 @@ The exceptions are
 
 #include "host.h"
 
+#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/futex.h>
@@ -36,6 +38,7 @@ same file, and any change to one is a change to both. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -505,6 +508,57 @@ int unlinkat(int directory, const char *path, int flags)
 		host_sd_unlock();
 		return result;
 	}
+}
+
+/* a saved game's name as a build before saved games were moved between
+windows gave it (xbox_files.c): savegame-<the window's address, 8 hex
+digits>.bin, in any case */
+static int window_save_name(const char *name)
+{
+	int index;
+
+	if (strncasecmp(name, "savegame-", 9) || strlen(name) != 21 || strcasecmp(name + 17, ".bin"))
+		return 0;
+	for (index = 9; index < 17; index++)
+	{
+		if (!isxdigit((unsigned char)name[index]))
+			return 0;
+	}
+	return 1;
+}
+
+/* A saved game was named for the address the window was placed at, and the
+Switch places it wherever 256 MB is free in the range held for it
+(host_memory.c's place_window), which changes from run to run: so each run
+at a new address left a 21 MB savegame-<address>.bin in z:\ and in the
+profile's folder. A saved game now keeps the game's own name, savegame.bin,
+and is moved to the window it is read in (game_state.c's
+game_state_image_accept); when the game writes one (opened to be written:
+path), the old ones beside it, which no build reads now, are deleted. */
+static void window_saves_forget_old(const char *path)
+{
+	const char *name = strrchr(path, '/');
+	char folder[1024], other[1280];
+	struct dirent *entry;
+	DIR *directory;
+
+	if (!name || strcasecmp(name + 1, "savegame.bin") || (size_t)(name - path) >= sizeof(folder))
+		return;
+	memcpy(folder, path, (size_t)(name - path));
+	folder[name - path] = 0;
+	directory = opendir(folder);
+	if (!directory)
+		return;
+	while ((entry = readdir(directory)) != NULL)
+	{
+		if (!window_save_name(entry->d_name))
+			continue;
+		snprintf(other, sizeof(other), "%s/%s", folder, entry->d_name);
+		if (unlink(other) == 0)
+			host_logf(HOST_LOG_INFO, "the saved game %s was named for its window's address, which no build "
+				"reads now; savegame.bin replaces it, so it is deleted", other);
+	}
+	closedir(directory);
 }
 
 /* (map sharing names a map file for its hash: port/linux/game/map_share.c)
@@ -1646,6 +1700,8 @@ static long long host_syscall_inner(long long number, long long a, long long b, 
 		else if (missing_known(a, GUEST(const char *, b)))
 			return -ENOENT;
 		host_fd = openat((int)a, GUEST(const char *, b), (int)c, (int)d, (int)e);
+		if (host_fd >= 0 && ((int)c & GUEST_O_CREAT))
+			window_saves_forget_old(GUEST(const char *, b));
 
 		/* newlib's open says -1 and sets errno; the openat above says a
 		 * negated errno itself when the call is one it cannot take. */

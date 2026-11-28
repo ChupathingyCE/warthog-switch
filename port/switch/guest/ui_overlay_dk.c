@@ -47,6 +47,7 @@ change to copy here.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* (xinput_sdl.c: the device the player last used: 0 keyboard, 1 Xbox-like,
 2 PlayStation, 3 Nintendo) */
@@ -209,6 +210,27 @@ static int scheme(void)
 	return value >= 0 && value < 4 ? value : 1;
 }
 
+/* the device the buttons are drawn as: the one used last, or the one
+input.button_style names (the game's ui_overlay.c's style_scheme; the
+keyboard's key caps stay while it was used last). Duke is the Xbox's here:
+the deko3d program has no HD buttons. Read again when the settings change */
+static int style_scheme(void)
+{
+	static unsigned long read_at = (unsigned long)-1;
+	static int named = -1;
+	int device = scheme();
+
+	if (read_at != config_changes())
+	{
+		const char *value = config_string("input.button_style");
+
+		read_at = config_changes();
+		named = !value ? -1 : !strcmp(value, "duke") || !strcmp(value, "xbox") ? 1 :
+			!strcmp(value, "playstation") ? 2 : !strcmp(value, "switch") ? 3 : -1;
+	}
+	return device == 0 || named < 0 ? device : named;
+}
+
 /* ---------- gathering */
 
 void ui_overlay_cutout(float x, float y, float width, float height)
@@ -345,17 +367,113 @@ static void player_fonts_check(void)
 	}
 }
 
+/* ---------- what the text's lookups answered. The overlay's text is
+measured as it is gathered and laid out again at Present, every frame and
+on the game thread, and each character asks stb_truetype which face draws
+it, how far it advances (with its kerning) and where its glyph is: on the
+Switch's cores a page of the Guide's text spent most of a frame on that.
+Each answer is kept until the glyphs go (forget_glyphs, which a change of
+the player's fonts calls too): an entry of another generation is empty */
+
+enum
+{
+	FACE_CACHE = 2048,
+	ADVANCE_CACHE = 8192,
+	GLYPH_SLOTS = 8192, /* (twice MAXIMUM_GLYPHS: the probes stay short) */
+};
+
+struct face_entry
+{
+	unsigned int generation, codepoint;
+	int font, face;
+};
+
+struct advance_entry
+{
+	unsigned int generation, codepoint, previous;
+	int font;
+	float size, advance;
+};
+
+static struct face_entry face_cache[FACE_CACHE];
+static struct advance_entry advance_cache[ADVANCE_CACHE];
+/* the glyphs' places in overlay.glyphs, by font, size and character: the
+index plus one, 0 empty; with the generation it was set in */
+static unsigned short glyph_slots[GLYPH_SLOTS];
+static unsigned int glyph_slot_generations[GLYPH_SLOTS];
+static unsigned int cache_generation = 1;
+
+/* (the overlay's own counts, said every few seconds while the atlas fills:
+forget_glyphs at a full atlas, the glyphs rasterized, the time in measure
+and Present) */
+static struct
+{
+	unsigned int frames, atlas_restarts, rasterized;
+	double measure_ms, present_ms;
+} overlay_counts;
+
+static double now_ms(void)
+{
+	struct timespec time;
+
+	clock_gettime(CLOCK_MONOTONIC, &time);
+	return (double)time.tv_sec * 1000.0 + (double)time.tv_nsec / 1000000.0;
+}
+
+static unsigned int cache_hash(int font, unsigned int a, unsigned int b, unsigned int c)
+{
+	unsigned int hash = a * 2654435761u ^ b * 40503u ^ c * 2246822519u ^ (unsigned int)font * 3266489917u;
+
+	return hash ^ hash >> 15;
+}
+
+static unsigned int float_bits(float value)
+{
+	unsigned int bits;
+
+	memcpy(&bits, &value, sizeof(bits));
+	return bits;
+}
+
 /* the font that draws a character: the menus' faces lack most scripts
 (players' names), which Noto Sans Bold draws */
 static int glyph_font(int font, unsigned int codepoint)
 {
+	struct face_entry *entry;
+	int face = font;
+
 	player_fonts_check();
+	entry = &face_cache[cache_hash(font, codepoint, 0, 0) % FACE_CACHE];
+	if (entry->generation == cache_generation && entry->codepoint == codepoint && entry->font == font)
+		return entry->face;
 	if ((font == POSIX_UI_FONT_MENU || font == POSIX_UI_FONT_MENU_SMALL || font == POSIX_UI_FONT_TITLE) &&
 		codepoint > ' ' && !posix_ui_font_has(font, codepoint))
 	{
-		return POSIX_UI_FONT_BOLD;
+		face = POSIX_UI_FONT_BOLD;
 	}
-	return font;
+	entry->generation = cache_generation;
+	entry->codepoint = codepoint;
+	entry->font = font;
+	entry->face = face;
+	return face;
+}
+
+/* posix_ui_font_advance's, kept */
+static float advance(int font, float size, unsigned int codepoint, unsigned int previous)
+{
+	struct advance_entry *entry = &advance_cache[cache_hash(font, codepoint, previous, float_bits(size)) % ADVANCE_CACHE];
+
+	if (entry->generation != cache_generation || entry->codepoint != codepoint || entry->previous != previous ||
+		entry->font != font || entry->size != size)
+	{
+		entry->generation = cache_generation;
+		entry->codepoint = codepoint;
+		entry->previous = previous;
+		entry->font = font;
+		entry->size = size;
+		entry->advance = posix_ui_font_advance(font, size, codepoint, previous);
+	}
+	return entry->advance;
 }
 
 /* a string's width in the layout at a size: measured at the layout's own
@@ -366,15 +484,17 @@ static float measure(int font, float size, const char *text)
 	unsigned int codepoint, previous = 0;
 	int previous_font = -1;
 	float width = 0.0f;
+	double start = now_ms();
 
 	while ((codepoint = next_codepoint(&cursor)) != 0)
 	{
 		int face = glyph_font(font, codepoint);
 
-		width += posix_ui_font_advance(face, size, codepoint, face == previous_font ? previous : 0);
+		width += advance(face, size, codepoint, face == previous_font ? previous : 0);
 		previous = codepoint;
 		previous_font = face;
 	}
+	overlay_counts.measure_ms += now_ms() - start;
 	return width;
 }
 
@@ -692,17 +812,23 @@ void ui_overlay_set_confirm_swap(int swap)
 	confirm_swap = swap != 0;
 }
 
-/* the button a prompt's A or B is pressed with (the keyboard's keys stay) */
+/* (xinput_sdl.c's: the Switch's menus take the right face button as A and
+the bottom one as B, controls.nintendo_menu_buttons) */
+int platform_menu_buttons_swapped(void);
+
+/* the button a prompt's A or B is pressed with (the keyboard's keys stay):
+the Guide's CONFIRM BUTTON while it draws, or the menus' swap, which is off
+while the Guide has the input */
 static int confirm_button(int button)
 {
-	if (!confirm_swap || scheme() == 0)
+	if (!(confirm_swap || platform_menu_buttons_swapped()) || scheme() == 0)
 		return button;
 	return button == UI_BUTTON_A ? UI_BUTTON_B : button == UI_BUTTON_B ? UI_BUTTON_A : button;
 }
 
 float ui_overlay_button_width(int button, float size)
 {
-	int device = scheme();
+	int device = style_scheme();
 	char text[4];
 
 	if (button < 0 || button >= NUMBER_OF_UI_BUTTONS)
@@ -727,7 +853,7 @@ float ui_overlay_button_width(int button, float size)
 
 float ui_overlay_button(int button, float size, float x, float y, unsigned int color)
 {
-	int device = scheme();
+	int device = style_scheme();
 	float share = (float)(color & 0xFF) / 255.0f;
 	const char *label;
 	char text[4];
@@ -796,10 +922,10 @@ int ui_overlay_keyboard(void)
 
 /* the device the prompts are drawn for (halo_prompt_schemes.h's: 0 the
 keyboard, then the pads), so that the Guide's words name its buttons as
-their glyphs show them: the one used last, as scheme() draws them */
+their glyphs show them: style_scheme's, as the buttons are drawn */
 int ui_overlay_prompt_scheme(void)
 {
-	return scheme();
+	return style_scheme();
 }
 
 float ui_overlay_key_width(const char *label, float size)
@@ -1245,11 +1371,14 @@ static struct glyph *glyph(int font, int pixel_size, unsigned int codepoint, int
 {
 	struct glyph *entry;
 	unsigned char *bitmap;
-	int index, width, height, x_offset, y_offset;
+	int width, height, x_offset, y_offset;
+	unsigned int slot = cache_hash(font, codepoint, (unsigned int)pixel_size, 0) % GLYPH_SLOTS;
 
-	for (index = 0; index < overlay.glyph_count; index++)
+	for (;; slot = (slot + 1) % GLYPH_SLOTS)
 	{
-		entry = &overlay.glyphs[index];
+		if (glyph_slot_generations[slot] != cache_generation || !glyph_slots[slot])
+			break;
+		entry = &overlay.glyphs[glyph_slots[slot] - 1];
 		if (entry->codepoint == codepoint && entry->pixel_size == pixel_size && entry->font == font)
 			return entry;
 	}
@@ -1274,6 +1403,9 @@ static struct glyph *glyph(int font, int pixel_size, unsigned int codepoint, int
 			return NULL;
 		}
 	}
+	glyph_slots[slot] = (unsigned short)(overlay.glyph_count + 1);
+	glyph_slot_generations[slot] = cache_generation;
+	overlay_counts.rasterized++;
 	entry = &overlay.glyphs[overlay.glyph_count++];
 	entry->font = font;
 	entry->pixel_size = pixel_size;
@@ -1307,6 +1439,9 @@ static struct glyph *glyph(int font, int pixel_size, unsigned int codepoint, int
 
 static void forget_glyphs(void)
 {
+	/* (every cached answer with them: a new generation) */
+	if (!++cache_generation)
+		cache_generation = 1;
 	overlay.glyph_count = 0;
 	overlay.shelf_x = overlay.shelf_y = 2;
 	overlay.shelf_height = 0;
@@ -1344,8 +1479,8 @@ static void lay_out_text(int index, float scale, float origin_x, float origin_y,
 		int face = glyph_font(font, codepoint);
 
 		if (previous && face == previous_font)
-			pen_x += posix_ui_font_advance(face, (float)pixel_size, codepoint, previous) -
-				posix_ui_font_advance(face, (float)pixel_size, codepoint, 0);
+			pen_x += advance(face, (float)pixel_size, codepoint, previous) -
+				advance(face, (float)pixel_size, codepoint, 0);
 		entry = glyph(face, pixel_size, codepoint, atlas_full);
 		if (!entry)
 			return;
@@ -1394,6 +1529,7 @@ void ui_overlay_present(int x, int y, int width, int height, int window_width, i
 {
 	float scale, origin_x, origin_y;
 	int shape_count, index, count = 0, atlas_full = 0;
+	double start = now_ms();
 
 	/* (a frame's cutouts go with it, drawn or not: a minimized window's
 	would fill the four and leave old ones cut out once it is shown) */
@@ -1539,7 +1675,24 @@ void ui_overlay_present(int x, int y, int width, int height, int window_width, i
 	overlay.cutout_count = 0;
 	overlay.layer = 0;
 	if (atlas_full)
+	{
 		forget_glyphs();
+		overlay_counts.atlas_restarts++;
+	}
+	overlay_counts.present_ms += now_ms() - start;
+	/* (said every 300 frames the overlay drew in, when the atlas filled or
+	its text took more than 2 ms a frame) */
+	if (++overlay_counts.frames >= 300)
+	{
+		double per_frame = (overlay_counts.measure_ms + overlay_counts.present_ms) / overlay_counts.frames;
+
+		if (overlay_counts.atlas_restarts || per_frame > 2.0)
+			platform_log("overlay: %.1f ms a frame on its text (%.1f measuring, %.1f at Present), %u glyphs "
+				"rasterized, the atlas full %u times in %u frames", per_frame,
+				overlay_counts.measure_ms / overlay_counts.frames, overlay_counts.present_ms / overlay_counts.frames,
+				overlay_counts.rasterized, overlay_counts.atlas_restarts, overlay_counts.frames);
+		memset(&overlay_counts, 0, sizeof(overlay_counts));
+	}
 }
 
 #endif
