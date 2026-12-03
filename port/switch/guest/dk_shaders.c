@@ -133,7 +133,8 @@ then the packed mask, in that order - not the struct's, which has four
 bytes of padding at its end that would otherwise have to be promised zero
 by every caller. A pixel key's record holds its first 256 bytes, which
 were the whole key when the format was made: the fields the game has added
-since past them (mcc_bump_attenuation, for the OpenGL renderer) and are always 0 under deko3d, so the cards' and
+since past them (mcc_bump_attenuation, hdr, text_fields, opensauce_model,
+opensauce_lightmap: the OpenGL and bgfx renderers') and are always 0 under deko3d, so the cards' and
 the shared keys' files keep their format, and a record is read back with
 them 0 (record_key). A key with any of them set is not written (console_append) */
 #define DK_KEY_DATA_SIZE 256UL
@@ -236,7 +237,15 @@ typedef char dk_pixel_key_plasma_model_where_hashed[
 	offsetof(struct nv2a_pixel_shader_key, plasma_model) == 255 ? 1 : -1];
 typedef char dk_pixel_key_mcc_bump_attenuation_where_hashed[
 	offsetof(struct nv2a_pixel_shader_key, mcc_bump_attenuation) == 256 ? 1 : -1];
-typedef char dk_pixel_key_size_as_hashed[sizeof(struct nv2a_pixel_shader_key) == 260 ? 1 : -1];
+typedef char dk_pixel_key_hdr_where_hashed[
+	offsetof(struct nv2a_pixel_shader_key, hdr) == 257 ? 1 : -1];
+typedef char dk_pixel_key_text_fields_where_hashed[
+	offsetof(struct nv2a_pixel_shader_key, text_fields) == 258 ? 1 : -1];
+typedef char dk_pixel_key_opensauce_model_where_hashed[
+	offsetof(struct nv2a_pixel_shader_key, opensauce_model) == 259 ? 1 : -1];
+typedef char dk_pixel_key_opensauce_lightmap_where_hashed[
+	offsetof(struct nv2a_pixel_shader_key, opensauce_lightmap) == 260 ? 1 : -1];
+typedef char dk_pixel_key_size_as_hashed[sizeof(struct nv2a_pixel_shader_key) == 264 ? 1 : -1];
 
 /* the debug options that change the pixel shaders' GLSL (nv2a_psh_dk.c):
 mixed into their hash when any is set, so a debug run compiles its own
@@ -293,12 +302,20 @@ static uint64_t key_hash(uint32_t stage, const void *data)
 			hash = dk_shader_hash_mix(hash, &key->alpha_test_samples, sizeof(key->alpha_test_samples));
 		}
 		/* (the fields the game added after point_threshold: plasma_model,
-		mcc_bump_attenuation; 0 under deko3d, and then left out, as
+		mcc_bump_attenuation, hdr, text_fields, opensauce_model,
+		opensauce_lightmap; 0 under deko3d, and then left out, as
 		per_pixel_lighting is) */
 		if (key->plasma_model || key->mcc_bump_attenuation)
 		{
 			hash = dk_shader_hash_mix(hash, &key->plasma_model, sizeof(key->plasma_model));
 			hash = dk_shader_hash_mix(hash, &key->mcc_bump_attenuation, sizeof(key->mcc_bump_attenuation));
+		}
+		if (key->hdr || key->text_fields || key->opensauce_model || key->opensauce_lightmap)
+		{
+			hash = dk_shader_hash_mix(hash, &key->hdr, sizeof(key->hdr));
+			hash = dk_shader_hash_mix(hash, &key->text_fields, sizeof(key->text_fields));
+			hash = dk_shader_hash_mix(hash, &key->opensauce_model, sizeof(key->opensauce_model));
+			hash = dk_shader_hash_mix(hash, &key->opensauce_lightmap, sizeof(key->opensauce_lightmap));
 		}
 		hash = debug_hash_mix(hash);
 	}
@@ -556,7 +573,7 @@ static void console_append(uint32_t stage, uint32_t map_hash, const void *data, 
 
 	/* (a key with a field past the record's bytes set is not written: read
 	back, it would be another key. The fields, not the padding after them) */
-	for (past = DK_KEY_DATA_SIZE; past < size && past <= offsetof(struct nv2a_pixel_shader_key, mcc_bump_attenuation); past++)
+	for (past = DK_KEY_DATA_SIZE; past < size && past <= offsetof(struct nv2a_pixel_shader_key, opensauce_lightmap); past++)
 		if (((const uint8_t *)data)[past])
 			return;
 	memset(&record, 0, sizeof(record));
