@@ -96,6 +96,41 @@ void SDL_DestroyWindow(SDL_Window *window)
 	(void)window;
 }
 
+/* (a USB keyboard's keys, as SDL's default US layout names them: the
+letters and digits as their characters, the rest by scancode; the modifiers
+change nothing, as the game's console reads text from its own events) */
+SDL_Keycode SDL_GetKeyFromScancode(SDL_Scancode scancode, SDL_Keymod modstate, bool key_event)
+{
+	(void)modstate;
+	(void)key_event;
+	if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+		return (SDL_Keycode)('a' + (scancode - SDL_SCANCODE_A));
+	if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+		return (SDL_Keycode)('1' + (scancode - SDL_SCANCODE_1));
+	switch (scancode)
+	{
+	case SDL_SCANCODE_0: return SDLK_0;
+	case SDL_SCANCODE_RETURN: return SDLK_RETURN;
+	case SDL_SCANCODE_ESCAPE: return SDLK_ESCAPE;
+	case SDL_SCANCODE_BACKSPACE: return SDLK_BACKSPACE;
+	case SDL_SCANCODE_TAB: return SDLK_TAB;
+	case SDL_SCANCODE_SPACE: return SDLK_SPACE;
+	case SDL_SCANCODE_GRAVE: return SDLK_GRAVE;
+	case SDL_SCANCODE_UNKNOWN: return SDLK_UNKNOWN;
+	default: return SDL_SCANCODE_TO_KEYCODE(scancode);
+	}
+}
+
+/* (the battery is not asked here: no reading) */
+SDL_PowerState SDL_GetPowerInfo(int *seconds, int *percent)
+{
+	if (seconds)
+		*seconds = -1;
+	if (percent)
+		*percent = -1;
+	return SDL_POWERSTATE_UNKNOWN;
+}
+
 /* ---------- files */
 
 bool SDL_GetPathInfo(const char *path, SDL_PathInfo *info)

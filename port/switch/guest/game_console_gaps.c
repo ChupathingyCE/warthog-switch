@@ -141,3 +141,259 @@ int mcc_workshop_map_title(char const *level, const void *catalog_name, char con
 	(void)size;
 	return 0;
 }
+
+/* ---------- Delta networks' issuer checks (identity.c, out under
+HALO_CONSOLE_NO_DELTA_IDENTITY, which networks.c calls) */
+
+struct identity_issuer;
+
+/* (no key is one to trust, and no issuer certificate is well-formed or
+signed: identity.h's IDENTITY_MALFORMED) */
+int identity_key_weak(const unsigned char *public_key)
+{
+	(void)public_key;
+	return 1;
+}
+
+int identity_parse_issuer(const unsigned char *data, int size, struct identity_issuer *issuer)
+{
+	(void)data;
+	(void)size;
+	(void)issuer;
+	return 0;
+}
+
+int identity_check_issuer(const unsigned char *data, int size, const unsigned char (*roots)[32], int root_count,
+	unsigned long now, struct identity_issuer *issuer)
+{
+	(void)data;
+	(void)size;
+	(void)roots;
+	(void)root_count;
+	(void)now;
+	(void)issuer;
+	return 1; /* IDENTITY_MALFORMED */
+}
+
+int identity_issuer_signed_by(const unsigned char *data, int size, const unsigned char *root)
+{
+	(void)data;
+	(void)size;
+	(void)root;
+	return 0;
+}
+
+/* ---------- modern lighting's renderer questions and ray tracing (the
+OpenGL and bgfx renderers' d3d8_gl.c and the host's
+posix_modern_lighting_rt.c, neither in this build: deko3d draws, and no
+trace is ready) */
+
+struct ml_rt_part_use;
+
+int halo_ml_renderer_bgfx(void)
+{
+	return 0;
+}
+
+int ml_rt_ready(void)
+{
+	return 0;
+}
+
+void ml_rt_world(unsigned int world)
+{
+	(void)world;
+}
+
+int ml_rt_level_begin(const void *key)
+{
+	(void)key;
+	return 0;
+}
+
+void ml_rt_level_material(const void *vertices, int vertex_count, int vertex_stride, const unsigned short *triangles,
+	int triangle_count, int texture, const float scale[2])
+{
+	(void)vertices;
+	(void)vertex_count;
+	(void)vertex_stride;
+	(void)triangles;
+	(void)triangle_count;
+	(void)texture;
+	(void)scale;
+}
+
+int ml_rt_level_end(void)
+{
+	return 0;
+}
+
+int ml_rt_part(const void *key, const void *vertices, int vertex_count, int kind, const unsigned short *indices,
+	int index_count, int strip)
+{
+	(void)key;
+	(void)vertices;
+	(void)vertex_count;
+	(void)kind;
+	(void)indices;
+	(void)index_count;
+	(void)strip;
+	return -2;
+}
+
+void ml_rt_object(int slot, int key, const struct ml_rt_part_use *parts, int part_count, const float *matrices,
+	int node_count, unsigned int custom, unsigned int mask)
+{
+	(void)slot;
+	(void)key;
+	(void)parts;
+	(void)part_count;
+	(void)matrices;
+	(void)node_count;
+	(void)custom;
+	(void)mask;
+}
+
+int ml_rt_static_mesh(const void *key, const float *positions, int vertex_count, const unsigned int *indices,
+	int triangle_count)
+{
+	(void)key;
+	(void)positions;
+	(void)vertex_count;
+	(void)indices;
+	(void)triangle_count;
+	return 0;
+}
+
+int ml_rt_mesh_find(const void *key)
+{
+	(void)key;
+	return -1;
+}
+
+int ml_rt_mesh_add(const void *key, const float *positions, int vertex_count, const unsigned int *indices,
+	int triangle_count)
+{
+	(void)key;
+	(void)positions;
+	(void)vertex_count;
+	(void)indices;
+	(void)triangle_count;
+	return -1;
+}
+
+void ml_rt_instances_begin(void)
+{
+}
+
+void ml_rt_instance(int mesh, const float transform[12], unsigned int custom, unsigned int mask)
+{
+	(void)mesh;
+	(void)transform;
+	(void)custom;
+	(void)mask;
+}
+
+/* (alpha-tested textures for the trace: none made) */
+int ml_rt_texture_find(const void *key)
+{
+	(void)key;
+	return -2;
+}
+
+int ml_rt_texture_add(const void *key, const unsigned char *rgba, int width, int height)
+{
+	(void)key;
+	(void)rgba;
+	(void)width;
+	(void)height;
+	return -2;
+}
+
+/* ---------- Forge (HALO_CONSOLE_NO_FORGE: forge_ai_tags.c and
+game_engine.c's vehicle homes are out, while forge.c is built and, without
+--gc-sections here, linked with its calls of them; Forge never runs) */
+
+struct forge_ai_catalog_entry;
+
+long forge_ai_tags_catalog(char const *map, struct forge_ai_catalog_entry const **entries)
+{
+	(void)map;
+	if (entries)
+		*entries = 0;
+	return 0;
+}
+
+unsigned char forge_ai_tags_faction(short faction, char const **name, char const **map)
+{
+	(void)faction;
+	(void)name;
+	(void)map;
+	return 0;
+}
+
+short forge_ai_tags_faction_category(short faction)
+{
+	(void)faction;
+	return -1;
+}
+
+short forge_ai_tags_faction_count(void)
+{
+	return 0;
+}
+
+short forge_ai_tags_faction_of(long tag_index)
+{
+	(void)tag_index;
+	return -1;
+}
+
+long forge_ai_tags_import(char const *map, unsigned long group_tag, char const *path, char *why, int why_size)
+{
+	(void)map;
+	(void)group_tag;
+	(void)path;
+	if (why && why_size > 0)
+		snprintf(why, (size_t)why_size, "%s", "no Forge on this console");
+	return -1;
+}
+
+unsigned char forge_ai_tags_imported(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_map_readable(char const *map)
+{
+	(void)map;
+	return 0;
+}
+
+unsigned char forge_ai_tags_offered(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_pending(void)
+{
+	return 0;
+}
+
+char const *forge_ai_tags_source_map(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_update(void)
+{
+	return 0;
+}
+
+void game_engine_vehicle_home_forget(long object_index)
+{
+	(void)object_index;
+}

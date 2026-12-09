@@ -1040,10 +1040,13 @@ def generate(n: Writer, sln: Any, port: ConsolePort) -> None:
     # the disc image reader, so a retail .iso on the card can be unpacked into
     # the maps folder by the port itself rather than copied there by hand. It is
     # the same source the desktop port and the guest use, built here without
-    # the game's platform layer (see the guard in xiso.c).
+    # the game's platform layer (see the guard in xiso.c; host_extractor.h
+    # declares the folder functions it calls past platform_log).
     extractor = host_obj_dir / "xiso.c.o"
     n.build(outputs=extractor, rule="switch_host_cc", inputs=LINUX_DIR / "src" / "xiso.c",
-            variables={"cflags": f"{host_cflags} -DHALO_EXTRACTOR_STANDALONE"}, implicit=[syscall_h])
+            variables={"cflags": f"{host_cflags} -DHALO_EXTRACTOR_STANDALONE "
+                                 f"-include {_quote(PORT_DIR / 'host' / 'host_extractor.h')}"},
+            implicit=[syscall_h, PORT_DIR / "host" / "host_extractor.h"])
     host_objects.append(extractor)
 
     # the stack switch into the guest, which has to be assembly (it moves the

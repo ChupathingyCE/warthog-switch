@@ -1627,3 +1627,9 @@ void host_touch_gyro_mode(int mode)
 {
 	(void)mode;
 }
+
+/* (no overlay: never open, so it never pauses the game) */
+int host_touch_overlay_open(void)
+{
+	return 0;
+}
