@@ -141,3 +141,155 @@ int mcc_workshop_map_title(char const *level, const void *catalog_name, char con
 	(void)size;
 	return 0;
 }
+
+/* ---------- Delta networks' issuer checks (identity.c, out under
+HALO_CONSOLE_NO_DELTA_IDENTITY, which networks.c calls) */
+
+struct identity_issuer;
+
+/* (no key is one to trust, and no issuer certificate is well-formed or
+signed: identity.h's IDENTITY_MALFORMED) */
+int identity_key_weak(const unsigned char *public_key)
+{
+	(void)public_key;
+	return 1;
+}
+
+int identity_parse_issuer(const unsigned char *data, int size, struct identity_issuer *issuer)
+{
+	(void)data;
+	(void)size;
+	(void)issuer;
+	return 0;
+}
+
+int identity_check_issuer(const unsigned char *data, int size, const unsigned char (*roots)[32], int root_count,
+	unsigned long now, struct identity_issuer *issuer)
+{
+	(void)data;
+	(void)size;
+	(void)roots;
+	(void)root_count;
+	(void)now;
+	(void)issuer;
+	return 1; /* IDENTITY_MALFORMED */
+}
+
+int identity_issuer_signed_by(const unsigned char *data, int size, const unsigned char *root)
+{
+	(void)data;
+	(void)size;
+	(void)root;
+	return 0;
+}
+
+/* ---------- modern lighting's renderer questions and ray tracing (the
+OpenGL and bgfx renderers' d3d8_gl.c and the host's
+posix_modern_lighting_rt.c, neither in this build: deko3d draws, and no
+trace is ready) */
+
+struct ml_rt_part_use;
+
+int halo_ml_renderer_bgfx(void)
+{
+	return 0;
+}
+
+int ml_rt_ready(void)
+{
+	return 0;
+}
+
+void ml_rt_world(unsigned int world)
+{
+	(void)world;
+}
+
+int ml_rt_level_begin(const void *key)
+{
+	(void)key;
+	return 0;
+}
+
+void ml_rt_level_material(const void *vertices, int vertex_count, int vertex_stride, const unsigned short *triangles,
+	int triangle_count, int texture, const float scale[2])
+{
+	(void)vertices;
+	(void)vertex_count;
+	(void)vertex_stride;
+	(void)triangles;
+	(void)triangle_count;
+	(void)texture;
+	(void)scale;
+}
+
+int ml_rt_level_end(void)
+{
+	return 0;
+}
+
+int ml_rt_part(const void *key, const void *vertices, int vertex_count, int kind, const unsigned short *indices,
+	int index_count, int strip)
+{
+	(void)key;
+	(void)vertices;
+	(void)vertex_count;
+	(void)kind;
+	(void)indices;
+	(void)index_count;
+	(void)strip;
+	return -2;
+}
+
+void ml_rt_object(int slot, int key, const struct ml_rt_part_use *parts, int part_count, const float *matrices,
+	int node_count, unsigned int custom, unsigned int mask)
+{
+	(void)slot;
+	(void)key;
+	(void)parts;
+	(void)part_count;
+	(void)matrices;
+	(void)node_count;
+	(void)custom;
+	(void)mask;
+}
+
+int ml_rt_static_mesh(const void *key, const float *positions, int vertex_count, const unsigned int *indices,
+	int triangle_count)
+{
+	(void)key;
+	(void)positions;
+	(void)vertex_count;
+	(void)indices;
+	(void)triangle_count;
+	return 0;
+}
+
+int ml_rt_mesh_find(const void *key)
+{
+	(void)key;
+	return -1;
+}
+
+int ml_rt_mesh_add(const void *key, const float *positions, int vertex_count, const unsigned int *indices,
+	int triangle_count)
+{
+	(void)key;
+	(void)positions;
+	(void)vertex_count;
+	(void)indices;
+	(void)triangle_count;
+	return -1;
+}
+
+void ml_rt_instances_begin(void)
+{
+}
+
+void ml_rt_instance(int mesh, const float transform[12], unsigned int custom, unsigned int mask)
+{
+	(void)mesh;
+	(void)transform;
+	(void)custom;
+	(void)mask;
+}
