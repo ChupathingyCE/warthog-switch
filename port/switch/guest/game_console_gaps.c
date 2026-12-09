@@ -293,3 +293,107 @@ void ml_rt_instance(int mesh, const float transform[12], unsigned int custom, un
 	(void)custom;
 	(void)mask;
 }
+
+/* (alpha-tested textures for the trace: none made) */
+int ml_rt_texture_find(const void *key)
+{
+	(void)key;
+	return -2;
+}
+
+int ml_rt_texture_add(const void *key, const unsigned char *rgba, int width, int height)
+{
+	(void)key;
+	(void)rgba;
+	(void)width;
+	(void)height;
+	return -2;
+}
+
+/* ---------- Forge (HALO_CONSOLE_NO_FORGE: forge_ai_tags.c and
+game_engine.c's vehicle homes are out, while forge.c is built and, without
+--gc-sections here, linked with its calls of them; Forge never runs) */
+
+struct forge_ai_catalog_entry;
+
+long forge_ai_tags_catalog(char const *map, struct forge_ai_catalog_entry const **entries)
+{
+	(void)map;
+	if (entries)
+		*entries = 0;
+	return 0;
+}
+
+unsigned char forge_ai_tags_faction(short faction, char const **name, char const **map)
+{
+	(void)faction;
+	(void)name;
+	(void)map;
+	return 0;
+}
+
+short forge_ai_tags_faction_category(short faction)
+{
+	(void)faction;
+	return -1;
+}
+
+short forge_ai_tags_faction_count(void)
+{
+	return 0;
+}
+
+short forge_ai_tags_faction_of(long tag_index)
+{
+	(void)tag_index;
+	return -1;
+}
+
+long forge_ai_tags_import(char const *map, unsigned long group_tag, char const *path, char *why, int why_size)
+{
+	(void)map;
+	(void)group_tag;
+	(void)path;
+	if (why && why_size > 0)
+		snprintf(why, (size_t)why_size, "%s", "no Forge on this console");
+	return -1;
+}
+
+unsigned char forge_ai_tags_imported(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_map_readable(char const *map)
+{
+	(void)map;
+	return 0;
+}
+
+unsigned char forge_ai_tags_offered(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_pending(void)
+{
+	return 0;
+}
+
+char const *forge_ai_tags_source_map(long tag_index)
+{
+	(void)tag_index;
+	return 0;
+}
+
+unsigned char forge_ai_tags_update(void)
+{
+	return 0;
+}
+
+void game_engine_vehicle_home_forget(long object_index)
+{
+	(void)object_index;
+}
