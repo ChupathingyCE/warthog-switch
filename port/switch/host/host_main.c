@@ -300,6 +300,24 @@ void platform_log(const char *format, ...)
 	host_logf(HOST_LOG_INFO, "%s", text);
 }
 
+/* The disc image reader's folders (host_extractor.h): root/<name>, the
+ * place the host looks for the maps (root/maps/ui.map), as before the game's
+ * data moved into its own folder on the desktop. */
+int platform_assets_folder(const char *root, const char *name, char *path, unsigned long size)
+{
+	struct stat information;
+
+	snprintf(path, size, "%s/%s", root, name);
+	return stat(path, &information) == 0 && S_ISDIR(information.st_mode);
+}
+
+int platform_assets_folder_make(const char *root, const char *name, char *path, unsigned long size)
+{
+	if (platform_assets_folder(root, name, path, size))
+		return 1;
+	return mkdir(path, 0777) == 0;
+}
+
 int __android_log_print(int priority, const char *tag, const char *format, ...)
 {
 	va_list arguments;
