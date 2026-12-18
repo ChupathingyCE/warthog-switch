@@ -38,6 +38,21 @@ int config_set_text(const char *name, const char *value, char *error, size_t err
 /* the index'th setting, if it is a boolean this platform has: 1 with its name and value, 0 for one that is not, -1
 past the last */
 int config_boolean_setting(unsigned index, const char **name, int *value);
+
+/* ---------- 3D AUDIO, as the game's newer port_config.h has it (its mixer,
+dsound_sdl.c, and the menus, menu_functions.c). This table has no
+audio.spatial: audio.hrtf and audio.reverb decide, as they always have here */
+
+/* the HRTF in effect: "on", "off" or "auto" */
+const char *config_audio_hrtf(void);
+/* whether the reverb plays */
+int config_audio_reverb(void);
+/* the row's word for what is in effect: NULL, the build hasn't the setting */
+const char *config_audio_spatial_word(void);
+/* 3D AUDIO picked: never written here (0) */
+int config_audio_spatial_choose(const char *word);
+/* 3D AUDIO back to its default: audio.hrtf and audio.reverb back to theirs */
+void config_audio_spatial_reset(void);
 /* sets a setting for this run only, as its environment variable does
 (config.toml is not changed); 1 on success */
 int config_set(const char *name, const char *value);

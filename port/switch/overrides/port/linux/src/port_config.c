@@ -8562,3 +8562,37 @@ int config_hdr_choose(const char *level)
 		return config_write("display.hdr_output", index == 2 ? "true" : "false");
 	return 1;
 }
+
+/* ---------- 3D AUDIO: the game's newer mixer and menus ask for these. This
+table has no audio.spatial, so they answer as the game's own do while it
+isn't there: audio.hrtf and audio.reverb as the mixer read them before (an
+HRTF word other than "on" or "auto" is off) */
+
+const char *config_audio_hrtf(void)
+{
+	const char *hrtf = config_setting_kind("audio.hrtf") >= 0 ? config_string("audio.hrtf") : "off";
+
+	return !strcmp(hrtf, "on") ? "on" : !strcmp(hrtf, "auto") ? "auto" : "off";
+}
+
+int config_audio_reverb(void)
+{
+	return config_setting_kind("audio.reverb") >= 0 && config_boolean("audio.reverb");
+}
+
+const char *config_audio_spatial_word(void)
+{
+	return NULL;
+}
+
+int config_audio_spatial_choose(const char *word)
+{
+	(void)word;
+	return 0;
+}
+
+void config_audio_spatial_reset(void)
+{
+	config_reset("audio.hrtf");
+	config_reset("audio.reverb");
+}

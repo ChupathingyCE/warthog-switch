@@ -76,6 +76,10 @@ main loops (the pregame's and the game's), and its prototype. For
 The prototypes of `config_set_text` and `config_boolean_setting`, for
 `port/linux/game/overlay_commands.c`.
 
+And 3D AUDIO's (`config_audio_hrtf`, `config_audio_reverb` and
+`config_audio_spatial_word`, `_choose` and `_reset`), which the game's newer
+mixer and menus call: see `port_config.c` below.
+
 ## port/linux/src/msvc_crt.c
 
 `platform_fopen_host`, `platform_remove_host` and
@@ -90,6 +94,14 @@ The settings table with the port's two rows: `game.overlay_commands` (under
 for `port/linux/game/overlay_commands.c`; and `game.terminal_output`, for
 `source/interface/terminal.c`. Each goes upstream with the override that
 reads it.
+
+At its end, 3D AUDIO's five calls, for a game newer than the base (the
+nightly builds the game's main): the game's mixer (`dsound_sdl.c`) and
+Audio Setup (`menu_functions.c`) ask them since `audio.spatial` came in. This
+table has no `audio.spatial`, so they answer as the game's own do without
+it: `audio.hrtf` and `audio.reverb` decide, as they always have here, and
+there is no 3D AUDIO row to pick. They go when the override is brought up to
+a base that has them.
 
 - Base: upstream `c3797b6a`. The game's `tools/version.py` names
   `port_config.c` among the units built with the version's defines; the
