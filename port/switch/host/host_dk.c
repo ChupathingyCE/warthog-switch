@@ -107,6 +107,8 @@ flight. */
 #define UNIFORM_VERTEX_PARAMETERS 0xc00
 #define UNIFORM_PIXEL_PARAMETERS 0xd00
 #define UNIFORM_MEMORY_SIZE 0x1000
+/* the most vertex constant registers written by one push (2 KB) */
+#define UNIFORM_PUSH_REGISTERS 128
 
 int host_dk_presenting;
 
@@ -3795,10 +3797,19 @@ static void shaders_receive(const struct dk_command_shaders *command)
 that read them */
 static void constants_receive(const struct dk_command_constants *command)
 {
+	uint32_t done;
+
 	if (!dk.uniform_memory || command->first >= 192 || command->count > 192 - command->first)
 		return;
-	dkCmdBufPushConstants(dk.commands, dk.uniform_gpu + UNIFORM_VERTEX_CONSTANTS, sizeof(struct dk_vertex_constants),
-		command->first * 4 * sizeof(float), command->count * 4 * sizeof(float), command->data);
+	/* (in pieces of UNIFORM_PUSH_REGISTERS: Ryujinx takes at most 2 KB of
+	constants in one push, and the console doesn't mind) */
+	for (done = 0; done < command->count; done += UNIFORM_PUSH_REGISTERS)
+	{
+		uint32_t count = command->count - done < UNIFORM_PUSH_REGISTERS ? command->count - done : UNIFORM_PUSH_REGISTERS;
+
+		dkCmdBufPushConstants(dk.commands, dk.uniform_gpu + UNIFORM_VERTEX_CONSTANTS, sizeof(struct dk_vertex_constants),
+			(command->first + done) * 4 * sizeof(float), count * 4 * sizeof(float), command->data[done]);
+	}
 }
 
 static void vertex_parameters_receive(const struct dk_command_vertex_parameters *command)
