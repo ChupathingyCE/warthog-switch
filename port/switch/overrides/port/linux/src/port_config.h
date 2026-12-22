@@ -21,6 +21,11 @@ Settings are named "section.key", as in the file: "display.vsync".
 int config_boolean(const char *name);
 /* whether config.toml has been read (the settings above read it first) */
 int config_loaded_yet(void);
+/* this run reads the settings and writes none: a missing config.toml is not
+made, nor an old one completed, and config_write changes nothing on the
+disk (the dedicated server's --version, cmd and token, which only print or
+ask the running server: server_platform.c) */
+void config_read_only(void);
 long config_integer(const char *name);
 double config_real(const char *name);
 /* never NULL; "" when unset */
@@ -38,6 +43,7 @@ int config_set_text(const char *name, const char *value, char *error, size_t err
 /* the index'th setting, if it is a boolean this platform has: 1 with its name and value, 0 for one that is not, -1
 past the last */
 int config_boolean_setting(unsigned index, const char **name, int *value);
+
 /* sets a setting for this run only, as its environment variable does
 (config.toml is not changed); 1 on success */
 int config_set(const char *name, const char *value);
@@ -86,6 +92,14 @@ build (tools/version.py). OpenGL (OpenGL ES on the phone) is one choice away
 and the last fallback. The 32-bit builds keep OpenGL */
 #if defined(HALO_BGFX) && (defined(HALO_64BIT) || defined(HALO_BGFX_TESTER)) && !defined(HALO_BGFX_DEFAULT)
 #define HALO_BGFX_DEFAULT
+#endif
+/* on Windows that default is Direct3D 12 (display.renderer = "d3d12", 0.9.3):
+Direct3D 11 draws the world black on some GPUs (game issue #2205), and
+Vulkan is missing or bad on others. "bgfx" there is Vulkan, chosen on the
+RENDERER row. tools/test_port_config.py defines it on its own to check a
+Windows build's defaults */
+#if defined(HALO_BGFX_DEFAULT) && defined(_WIN32) && !defined(HALO_BGFX_D3D12_DEFAULT)
+#define HALO_BGFX_D3D12_DEFAULT
 #endif
 /* the Mac's one question about Metal (#2028): 0.9.1's setup screen offered
 it as METAL, with no testing mark, so players who chose it are still on
@@ -167,6 +181,52 @@ int config_map_downloads_choose(const char *word);
 /* MAP DOWNLOADS back to its default, the older one commented out too */
 void config_map_downloads_reset(void);
 
+/* ---------- how the game starts, with more than one way to play (the
+setup screen's Play, launcher.c): launcher.mode, "ask" or the mode to
+start in. While it isn't set, an older file's launcher.mode_choice and
+launcher.default_mode (read, never written) decide, as before. While
+HALO_LAUNCHER_MODE isn't set, their environment variables each decide
+their own part over launcher.mode: HALO_LAUNCHER_MODE_CHOICE whether it
+asks, HALO_LAUNCHER_DEFAULT_MODE the mode it names */
+
+/* whether the setup screen asks each time */
+int config_launcher_mode_asks(void);
+/* the mode to start in without asking, as written ("" for none: the pack
+whose menus game.pack_menus names, else vanilla): launcher.mode's, or
+while it asks, an older file's launcher.default_mode, which Steam Deck
+Game Mode plays and Play shows first */
+const char *config_launcher_mode_named(void);
+/* whether the player answered how to start (launcher.mode set, or an
+older file's launcher.mode_choice) */
+int config_launcher_mode_answered(void);
+/* a choice made ("ask", or a mode's id): launcher.mode written, and an
+older file's launcher.mode_choice commented out where it is (nothing
+added); and with a mode, its launcher.default_mode too. Whether it was
+written */
+int config_launcher_mode_choose(const char *mode);
+
+/* ---------- 3D AUDIO (the settings rows, the pages' Audio Setup, the
+mixer: dsound_sdl.c): audio.spatial, "headphones" (the HRTF and the reverb, the
+Xbox's), "reverb", "auto" (headphones on an output named so, else reverb),
+"off", or "hrtf" (the HRTF alone). While it isn't set, an older file's
+audio.hrtf and audio.reverb (read, never written) decide, as before; and
+their environment variables, over audio.spatial, while HALO_AUDIO_SPATIAL isn't set */
+
+/* the HRTF in effect: "on", "off" or "auto" */
+const char *config_audio_hrtf(void);
+/* whether the reverb plays */
+int config_audio_reverb(void);
+/* the row's word for what is in effect: one of audio.spatial's, or "custom"
+for an older file's HRTF "auto" without the reverb; NULL where the build
+hasn't the setting */
+const char *config_audio_spatial_word(void);
+/* 3D AUDIO picked: audio.spatial written, and an older file's audio.hrtf and
+audio.reverb commented out where they are (nothing added). Whether it was
+written */
+int config_audio_spatial_choose(const char *word);
+/* 3D AUDIO back to its default, the older two commented out too */
+void config_audio_spatial_reset(void);
+
 /* ---------- the HDR row: display.hdr and display.hdr_output read as one
 ("off", "tone_mapped", "hdr_display"); both stay in config.toml */
 
@@ -246,6 +306,12 @@ enum
 /* the table's setting at index, in its order: NULL past the end, "" for one
 that is not this build's */
 const char *config_setting_name(int index);
+/* the file's section at index, in the file's order ("display", "tuning",
+...): NULL past the last */
+const char *config_section_name(int index);
+/* whether a setting of this build is an older one a newer setting took the
+place of (read for older files, never written in a new one) */
+int config_setting_retired(const char *name);
 /* a setting's kind (CONFIG_KIND_*), -1 for none of this build's */
 int config_setting_kind(const char *name);
 /* the words a setting takes (display.mode's "windowed", ...), as config.toml

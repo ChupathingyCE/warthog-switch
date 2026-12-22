@@ -57,7 +57,7 @@ the default under `HALO_SWITCH_CONSOLE`; "console" is upstream's behaviour and
 the default elsewhere; "none" and "always" as they say. The reference's rule,
 on upstream's `terminal_render` values.
 
-- Base: upstream `c3797b6a`.
+- Base: upstream `c3797b6a`; the game's file is the same at `575f1443`.
 - Upstream: pull request to be opened (the setting with its "console"
   default changes nothing on the desktop; a console build could turn
   "menus" on through a capability of `halo_console_features.h`).
@@ -68,13 +68,16 @@ The call of `overlay_commands_update` after `telnet_console_process` in both
 main loops (the pregame's and the game's), and its prototype. For
 `port/linux/game/overlay_commands.c`.
 
-- Base: upstream `c3797b6a`, whose own
-  `first_person_field_of_view_widened` replaced the copy added here 2026-11-07.
+- Base: upstream `575f1443` (2026-12-21; `c3797b6a` before, whose own
+  `first_person_field_of_view_widened` replaced the copy added here 2026-11-07).
 
 ## port/linux/src/port_config.h
 
 The prototypes of `config_set_text` and `config_boolean_setting`, for
 `port/linux/game/overlay_commands.c`.
+
+- Base: upstream `575f1443` (2026-12-21), which has 3D AUDIO's prototypes
+  itself; the copies kept here for the nightly went with the move.
 
 ## port/linux/src/msvc_crt.c
 
@@ -82,6 +85,8 @@ The prototypes of `config_set_text` and `config_boolean_setting`, for
 `platform_remove_directory_host`: a file by the host's own path, untranslated,
 opened, removed, and an empty folder removed, for
 `port/linux/game/overlay_commands.c`.
+
+- Base: upstream `c3797b6a`; the game's file is the same at `575f1443`.
 
 ## port/linux/src/port_config.c
 
@@ -91,7 +96,11 @@ for `port/linux/game/overlay_commands.c`; and `game.terminal_output`, for
 `source/interface/terminal.c`. Each goes upstream with the override that
 reads it.
 
-- Base: upstream `c3797b6a`. The game's `tools/version.py` names
+The 3D AUDIO stand-ins kept at its end for the nightly (the game's newer
+mixer and Audio Setup ask five calls since `audio.spatial` came in) went with
+the move to `575f1443`, whose table has `audio.spatial` and the calls.
+
+- Base: upstream `575f1443` (2026-12-21). The game's `tools/version.py` names
   `port_config.c` among the units built with the version's defines; the
   override gets them too (`port/switch/build.py`).
 

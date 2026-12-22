@@ -50,6 +50,16 @@ from tools.android_build import (ANDROID_API, EXPAT_SOURCES, GUEST_ABI_FLAGS, GU
                                  MUSL_EXCLUDE, MUSL_FILES, MUSL_SHA256, MUSL_THREAD_PREFIXES, MUSL_URL, MUSL_VERSION,
                                  SDL_COMMIT, SDL_TAG, SDL_URL, VARIADIC_PROTOTYPE_FILES, ZLIB_DEFINES, ZLIB_SOURCES,
                                  _find_ndk, ndk_toolchain)
+# (musl's copies elsewhere, each held to the same SHA-256, for when its own
+# site is down: the game's since ChupathingyCE/chupathingyce#2875; the same
+# two before it)
+try:
+    from tools.android_build import MUSL_MIRRORS
+except ImportError:
+    MUSL_MIRRORS = (
+        f"https://deb.debian.org/debian/pool/main/m/musl/musl_{MUSL_VERSION}.orig.tar.gz",
+        f"https://sources.buildroot.net/musl/musl-{MUSL_VERSION}.tar.gz",
+    )
 from tools.console_build import ConsolePort, console_defines
 from tools.embed_assets import FONT_LIST, PROMPT_ICONS, UI_FONT_FILES, hud_asset_inputs, hud_configure_inputs
 # (the game's prompt fonts for a few devices, the Steam pads' and the Wii U's,
@@ -163,13 +173,25 @@ def fetch_third_party(third_party: Path) -> None:
     sdl_dir = third_party / "SDL3"
     third_party.mkdir(parents=True, exist_ok=True)
     if not musl_dir.is_dir():
-        print(f"Downloading {MUSL_URL}")
         archive = third_party / f"musl-{MUSL_VERSION}.tar.gz"
-        subprocess.run(["curl", "-sSfL", "-o", str(archive), MUSL_URL], check=True)
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if digest != MUSL_SHA256:
-            archive.unlink()
-            raise SystemExit(f"{MUSL_URL}: SHA-256 {digest}, not the pinned {MUSL_SHA256}")
+        # (musl's own site first, then its copies: the first one reached is
+        # used, and it must be the pinned file)
+        urls = (MUSL_URL,) + tuple(MUSL_MIRRORS)
+        for url in urls:
+            print(f"Downloading {url}")
+            try:
+                subprocess.run(["curl", "-sSfL", "--connect-timeout", "30", "--max-time", "300", "-o", str(archive),
+                                url], check=True)
+            except subprocess.CalledProcessError:
+                if url == urls[-1]:
+                    raise
+                print(f"{url} could not be reached: trying the next copy", file=sys.stderr)
+                continue
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            if digest != MUSL_SHA256:
+                archive.unlink()
+                raise SystemExit(f"{url}: SHA-256 {digest}, not the pinned {MUSL_SHA256}")
+            break
         subprocess.run(["tar", "xzf", archive.name], cwd=third_party, check=True)
         archive.unlink()
     if not sdl_dir.is_dir():

@@ -1633,3 +1633,10 @@ int host_touch_overlay_open(void)
 {
 	return 0;
 }
+
+/* (Android's file picker, for its IMPORT MAPS: the Switch has none, and the
+maps are put on the card, so it never opens) */
+int host_choose_map_files(void)
+{
+	return 0;
+}
