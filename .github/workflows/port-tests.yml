@@ -3,8 +3,9 @@ name: Port tests
 # The Switch port's checks that need no console toolchain, for every push to
 # main and every pull request: the game (the chupathingyce submodule)
 # configures with the port and, without devkitPro and the NDK, writes a
-# build.ninja that says why the Switch's targets are not in it; the port's
-# Python compiles. The console build itself needs devkitPro and the Android
+# build.ninja that says why the Switch's targets are not in it; the
+# self-updater's checks of a release run on the runner; the port's Python
+# compiles. The console build itself needs devkitPro and the Android
 # NDK (port/switch/README.md).
 on:
   push:
@@ -32,6 +33,12 @@ jobs:
           python3 chupathingyce/configure.py --console-port port/switch
           test -f build.ninja
           grep -q '^# Switch build: no devkitPro found' build.ninja
+      # (the self-updater installs a release only when its list of files is
+      # signed and the archive is the one the list names: the list's check
+      # case by case, and the updater itself run against a folder that plays
+      # the release, with keys made for the test)
+      - name: The updater takes signed releases only
+        run: python3 tools/test_switch_update.py
       - name: The port's Python compiles
         run: python3 -m py_compile port/switch/build.py tools/*.py
       # (port/switch/overrides/README.md: each still differs from upstream's

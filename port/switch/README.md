@@ -99,14 +99,26 @@ A release is made by pushing a tag `v<version>` on a commit of main
 (`git tag -a v0.8.0d-beta1 && git push origin v0.8.0d-beta1`; the tag's
 message becomes the release's notes): `.github/workflows/release.yml` builds
 the port in devkitPro's image, in both flavours, with the version from the
-tag and the build number from the workflow's run number, and publishes the
-GitHub release `build-<number>`, titled with the version and marked latest,
-with `halo-switch-release.zip` and `halo-switch-debug.zip`: the card's
+tag and the build number from the workflow's run number, and puts up the
+GitHub release `build-<number>`, titled with the version, as a draft, with
+`halo-switch-release.zip` and `halo-switch-debug.zip`: the card's
 folder as `tools/switch_package.py` lays it out (the program, the game,
-`brokers.txt` and `menus/`), stored rather than deflated. A build with a
-number asks GitHub for the latest release before the game starts and offers
-it (`port/switch/host/host_update.c`): the program is replaced at once, the
-game image and the menu files at the next start. Builds made by hand have no
+`brokers.txt` and `menus/`), stored rather than deflated. The release is
+then signed where the game's releases are, with the game's release keys:
+`updates.json` (the build's number, and each archive's size and SHA-256) and
+`updates.json.sig` (its Ed25519 signature) are added to it, and it is
+published and marked latest. A build with a number asks GitHub for the
+latest release before the game starts and offers it
+(`port/switch/host/host_update.c`). It downloads the list first, and
+installs the archive only when the list's signature checks against a release
+key the build has (the game's `port/linux/src/update_key.h`), the list is
+that build's, and the archive that arrived has the size and SHA-256 the list
+gives (`port/switch/host/host_update_list.h`); otherwise it says why and the
+card stays as it was. So a release with no signed list is never installed,
+and the builds from before this check cannot tell: publish only signed
+releases. The program is replaced at once, the
+game image and the menu files at the next start.
+`tools/test_switch_update.py` runs these checks on any machine. Builds made by hand have no
 number and never look, and `update.auto = false` in config.toml turns the
 look off. The installed builds compare their number with the latest
 release's, which is why the number is the run's and not the version: it only

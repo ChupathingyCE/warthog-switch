@@ -932,6 +932,10 @@ def generate(n: Writer, sln: Any, port: ConsolePort) -> None:
         LINUX_DIR / "src" / "posix_files.c",
         TOML_DIR / "tomlc17.c",
     ]
+    # the self-updater's check of a release's signed list of its files
+    # (host_update_list.c): Ed25519, the game's Monocypher
+    monocypher_sources = [MONOCYPHER_DIR / name for name in ("monocypher.c", "monocypher-ed25519.c")]
+    host_sources += monocypher_sources
     # the port's zlib (inflate only, its names z_), for the high-res HUD's
     # PNGs, which the host decodes as a map loads (host_dk_hud.c)
     zlib_sources = [ZLIB_DIR / name for name in ZLIB_SOURCES]
@@ -976,6 +980,8 @@ def generate(n: Writer, sln: Any, port: ConsolePort) -> None:
             cflags = f'{host_cflags} -DHOST_DK_UAM_COMMIT=\\"{UAM_COMMIT[:12]}\\"'
         if source in zlib_sources:
             cflags = " ".join([host_cflags, f"-I{ZLIB_DIR}", *ZLIB_DEFINES])
+        if source in monocypher_sources or source.name == "host_update_list.c":
+            cflags = f"{host_cflags} -I{MONOCYPHER_DIR}"
         if source in upnp_sources:
             cflags = upnp_cflags + (" -w" if source.name != "posix_upnp.c" else "")
         if source.name == "host_dk_hud.c":
