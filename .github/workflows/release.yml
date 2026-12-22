@@ -2,12 +2,22 @@ name: Release
 
 # A release of the Switch port for a pushed tag v<version> (git tag -a
 # v0.8.0d-beta1 && git push origin v0.8.0d-beta1): the port is built in
-# devkitPro's image, in both flavours, and published as the GitHub release
-# build-<number>, marked latest, with halo-switch-release.zip and
+# devkitPro's image, in both flavours, and put up as the GitHub release
+# build-<number>, a draft, with halo-switch-release.zip and
 # halo-switch-debug.zip. Each is the card's folder as tools/switch_package.py
 # lays it out (halo.nro, halo_guest.elf, brokers.txt and menus/), stored and
 # not deflated: the updater in every build installed unpacks stored entries
 # only (port/switch/host/host_update.c).
+#
+# The release stays a draft until it is signed. The installed builds install
+# a release only when it has a list of its files (updates.json: each
+# archive's size and SHA-256, and the build they are) signed with a release
+# key they are built with (updates.json.sig; port/switch/host/
+# host_update_list.h). The keys are not this repository's and no job here
+# has them: the release is signed where the game's releases are, from this
+# run's own files (the release-unsigned artifact), and published and marked
+# latest there once the list and its signature are on it. A draft is never
+# the latest release, so the installed builds are not offered it before then.
 #
 # The tag names the version (0.8.0d-beta1, the game's HALO_VERSION), and the
 # number is this workflow's run number: the release is named build-<number>,
@@ -155,8 +165,8 @@ jobs:
 
   release:
     # The two builds as a release, tagged build-<number> (the run's number)
-    # for a pushed tag v<version>, titled with the version and marked latest
-    # (every file keeps its name from release to release). Only for a tag on
+    # for a pushed tag v<version>, titled with the version; a draft until it
+    # is signed (every file keeps its name from release to release). Only for a tag on
     # a commit of main, numbered higher than the last release, and only when
     # both flavours built.
     needs: switch
@@ -216,7 +226,18 @@ jobs:
           done
           ls -l release
 
-      - name: Publish
+      # the archives as this run made them, for the signing: what is signed is
+      # these files, and the release's assets are checked against them
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-unsigned
+          path: release/*.zip
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      # a draft: published, and marked latest, once it is signed (above)
+      - name: Put the release up, as a draft
         env:
           NUMBER: ${{ steps.tag.outputs.number }}
           VERSION: ${{ steps.tag.outputs.version }}
@@ -236,5 +257,7 @@ jobs:
           fi
           printf '\nVersion: %s (build %s)\nCommit: %s\nBuild: %s\n\nThe release build is for playing; the debug build stops at the first failed assertion and logs it.\n' \
             "$VERSION" "$NUMBER" "$COMMIT_URL" "$RUN_URL" >> notes.md
-          gh release create "$tag" release/*.zip --target "$GITHUB_SHA" --latest \
+          # (taken out of the notes when the release is signed)
+          printf '\nNot signed yet: the installed builds do not update to this release until its list of files (updates.json) and its signature are on it.\n' >> notes.md
+          gh release create "$tag" release/*.zip --target "$GITHUB_SHA" --draft \
             --title "$VERSION (build $NUMBER)" --notes-file notes.md

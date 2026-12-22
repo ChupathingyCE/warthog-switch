@@ -15,10 +15,22 @@ GitHub names the latest release by where /releases/latest redirects to
 (/releases/tag/build-<number>), so the check is one request and no JSON. The
 archive (halo-switch-release.zip, or -debug.zip for a debug build) is stored,
 not compressed - the release is zipped with zip -0 - and each file's size and
-CRC come before its data, so it is unpacked as it downloads: the two files the
-port needs are written beside the old ones as .new, checked against their CRC,
-and only then put in place. The archive itself is never kept, which saves
-17 MB of card and the time to write it. The port's menu files
+CRC come before its data, so it is unpacked as it downloads: the files the
+port needs are written beside the old ones as .part, checked against their
+CRC, and put in place only once the whole archive has checked (below). The
+archive itself is never kept, which saves 17 MB of card and the time to write
+it.
+
+Before the archive, the release's list of its files is downloaded
+(updates.json and updates.json.sig, host_update_list.h): the list is signed
+with a release key this program is built with, says which build it is for,
+and gives the archive's size and SHA-256. The archive is hashed as it
+arrives, and nothing of it is used unless the list's signature checks, the
+list is this build's, and the archive is the size and has the SHA-256 the
+list gives: until then its files are .part, which nothing reads, and a
+failed or stopped update takes them away again. A release without a signed
+list is not installed, and the player is told why; the program and the game
+on the card stay as they were. The port's menu files
 (menus/<style>/<file>.xml, tools/switch_menus.py: the files on the card the
 game reads in place of its embedded menus) come in the archive too, and are
 written to menus.new, which takes the place of menus with the new game image
@@ -71,7 +83,12 @@ time; update.auto off asks nothing.
 #include "tomlc17.h"
 
 #include "host_ui.h"
+#include "host_update_list.h"
 #include "../guest/dk_shaders.h"
+
+/* the release keys (the game's port/linux/src/update_key.h: its own
+releases' keys, which sign this port's lists too) */
+#include "update_key.h"
 
 /* (given for this file by the build: port/switch/build.py) */
 #ifndef HALO_BUILD_NUMBER
@@ -93,10 +110,15 @@ named it: an update takes it away (install) */
 #define UPDATE_OLD_DK_IMAGE "halo_guest_dk.elf"
 /* internet play's brokers (network.brokers_file), beside config.toml */
 #define UPDATE_BROKERS "brokers.txt"
-/* the port's menu files: the archive's menus/, to menus.new beside the
-program while the update downloads, menus at the next start */
+/* the port's menu files: the archive's menus/, to menus.part beside the
+program while the update downloads, menus.new once the archive has checked,
+menus at the next start */
 #define UPDATE_MENUS "menus"
 #define UPDATE_MENUS_NEW "menus.new"
+#define UPDATE_MENUS_PART "menus.part"
+/* a file of the archive while it downloads, and once the archive has checked */
+#define UPDATE_PART ".part"
+#define UPDATE_NEW ".new"
 
 enum
 {
@@ -202,14 +224,14 @@ static int menu_entry(const char *name)
 	return piece > 0;
 }
 
-/* the path a menu entry is written to (under menus.new), its folders made;
+/* the path a menu entry is written to (under menus.part), its folders made;
 0 if a folder cannot be */
 static int menu_entry_path(const char *name, char *path, size_t size)
 {
 	size_t root = strlen(host_executable_root()) + 1;
 	char *cursor;
 
-	if (snprintf(path, size, "%s/%s/%s", host_executable_root(), UPDATE_MENUS_NEW, name + strlen(UPDATE_MENUS "/")) >=
+	if (snprintf(path, size, "%s/%s/%s", host_executable_root(), UPDATE_MENUS_PART, name + strlen(UPDATE_MENUS "/")) >=
 		(int)size)
 		return 0;
 	for (cursor = path + root; *cursor; cursor++)
@@ -367,6 +389,9 @@ struct unpack
 	int which;
 	int written[WANTED_FILES];
 	long long received, reported, total;
+	/* the archive's size by the release's list, and its SHA-256 as it arrives */
+	unsigned long long listed_size;
+	Sha256Context sha256;
 	/* the build being downloaded, for the progress screen */
 	long build;
 	int stopped;
@@ -419,8 +444,8 @@ static int unpack_entry(struct unpack *unpack)
 	}
 	else
 	{
-		wanted_path(which, path, sizeof(path));
-		strcat(path, ".new");
+		wanted_path(which, path, sizeof(path) - sizeof(UPDATE_PART));
+		strcat(path, UPDATE_PART);
 	}
 	unpack->file = fopen(path, "wb");
 	if (!unpack->file)
@@ -452,6 +477,11 @@ static int unpack_body(void *context, const void *data, size_t size, long long t
 	const unsigned char *bytes = data;
 
 	unpack->total = total;
+	/* every byte that arrives is hashed, the archive's directory at its end
+	too; and no more is taken than the release's list says there is */
+	if ((unsigned long long)unpack->received + size > unpack->listed_size)
+		return unpack_failed(unpack, "%s", "The download is larger than the release's list says, so it is not installed.");
+	sha256ContextUpdate(&unpack->sha256, data, size);
 	unpack->received += (long long)size;
 	if (unpack->received - unpack->reported >= PROGRESS_EVERY)
 	{
@@ -586,12 +616,35 @@ game image does (the game reads it when internet play starts), and a release
 without one leaves the old one. */
 static int install(char *error, size_t error_size)
 {
-	char target[512], temporary[520];
+	char target[512], temporary[520], waiting[520];
+	struct stat info;
+	int which;
 
+	/* the archive has checked (download_and_install): its files stop being
+	.part. The game image and the brokers wait as .new, the menu files as
+	menus.new, and the program goes in place last */
+	for (which = 1; which < WANTED_FILES; which++)
+	{
+		wanted_path(which, target, sizeof(target));
+		snprintf(temporary, sizeof(temporary), "%s" UPDATE_PART, target);
+		snprintf(waiting, sizeof(waiting), "%s" UPDATE_NEW, target);
+		if (stat(temporary, &info) != 0)
+			continue;
+		if (!replace(temporary, waiting))
+			return fail(error, error_size, "Cannot keep %s on the card for the next start.", waiting);
+	}
+	snprintf(temporary, sizeof(temporary), "%s/%s", host_executable_root(), UPDATE_MENUS_PART);
+	if (stat(temporary, &info) == 0 && S_ISDIR(info.st_mode))
+	{
+		snprintf(waiting, sizeof(waiting), "%s/%s", host_executable_root(), UPDATE_MENUS_NEW);
+		remove_tree(waiting);
+		if (rename(temporary, waiting) != 0)
+			return fail(error, error_size, "Cannot keep %s on the card for the next start.", waiting);
+	}
 	snprintf(target, sizeof(target), "%s/%s", host_executable_root(), UPDATE_OLD_DK_IMAGE);
 	remove(target);
 	wanted_path(0, target, sizeof(target));
-	snprintf(temporary, sizeof(temporary), "%s.new", target);
+	snprintf(temporary, sizeof(temporary), "%s" UPDATE_PART, target);
 	if (!replace(temporary, target))
 		return fail(error, error_size, "Cannot put %s in place; it is on the card as %s.", target, temporary);
 	return 1;
@@ -607,7 +660,7 @@ void host_update_finish(void)
 		FILE *pending;
 
 		wanted_path(which, target, sizeof(target));
-		snprintf(temporary, sizeof(temporary), "%s.new", target);
+		snprintf(temporary, sizeof(temporary), "%s" UPDATE_NEW, target);
 		pending = fopen(temporary, "rb");
 		if (!pending)
 			continue;
@@ -636,6 +689,9 @@ void host_update_finish(void)
 	}
 }
 
+/* what a download that did not finish, or did not check, left on the card.
+The files of an update that did check and waits for the next start (.new,
+menus.new) are not these, and stay */
 static void remove_partial_files(void)
 {
 	int which;
@@ -645,25 +701,92 @@ static void remove_partial_files(void)
 		char target[512], temporary[520];
 
 		wanted_path(which, target, sizeof(target));
-		snprintf(temporary, sizeof(temporary), "%s.new", target);
+		snprintf(temporary, sizeof(temporary), "%s" UPDATE_PART, target);
 		remove(temporary);
 	}
 	{
 		char temporary[520];
 
-		snprintf(temporary, sizeof(temporary), "%s/%s", host_executable_root(), UPDATE_MENUS_NEW);
+		snprintf(temporary, sizeof(temporary), "%s/%s", host_executable_root(), UPDATE_MENUS_PART);
 		remove_tree(temporary);
 	}
+}
+
+/* a small file of the release, kept whole: its list, and the list's
+signature */
+struct small_file
+{
+	char *data;
+	size_t length, room;
+};
+
+static int small_file_body(void *context, const void *data, size_t size, long long total)
+{
+	struct small_file *file = context;
+
+	(void)total;
+	if (size > file->room - file->length)
+		return 0;
+	memcpy(file->data + file->length, data, size);
+	file->length += size;
+	return 1;
+}
+
+/* The release's list of its files and its signature, checked
+(host_update_list.h): the archive's size and SHA-256 by it. 0, and why, when
+the release has no list, or its list does not check. */
+static int release_list(long build, unsigned long long *size, unsigned char sha256[HOST_UPDATE_SHA256_SIZE],
+	char *error, size_t error_size)
+{
+	static char list[HOST_UPDATE_LIST_MAXIMUM], signature[HOST_UPDATE_SIGNATURE_MAXIMUM];
+	struct small_file list_file = { list, 0, sizeof(list) }, signature_file = { signature, 0, sizeof(signature) };
+	char url[256], reason[256] = "";
+	int status;
+
+	snprintf(url, sizeof(url), "https://github.com/" UPDATE_REPOSITORY "/releases/download/build-%ld/"
+		HOST_UPDATE_LIST_NAME, build);
+	status = host_https_get(url, 1, small_file_body, &list_file, NULL, 0, reason, sizeof(reason));
+	if (status == 200)
+	{
+		snprintf(url, sizeof(url), "https://github.com/" UPDATE_REPOSITORY "/releases/download/build-%ld/"
+			HOST_UPDATE_LIST_NAME ".sig", build);
+		status = host_https_get(url, 1, small_file_body, &signature_file, NULL, 0, reason, sizeof(reason));
+	}
+	if (status == 404)
+		return fail(error, error_size, "Build %ld has no signed list of its files, so it is not installed.", build);
+	if (status != 200)
+	{
+		if (status >= 0)
+			snprintf(reason, sizeof(reason), "GitHub answered %d.", status);
+		return fail(error, error_size, "Build %ld's list of its files could not be downloaded, so it is not installed. %s",
+			build, reason);
+	}
+	if (!host_update_list_check(list, list_file.length, signature, signature_file.length, update_public_keys,
+		(int)(sizeof(update_public_keys) / sizeof(update_public_keys[0])), build, UPDATE_ASSET, size, sha256, reason,
+		sizeof(reason)))
+		return fail(error, error_size, "%s", reason);
+	host_logf(HOST_LOG_INFO, "update: build %ld's list of its files is signed; " UPDATE_ASSET " is %llu bytes", build,
+		*size);
+	return 1;
 }
 
 static int download_and_install(long build, char *error, size_t error_size)
 {
 	char url[256];
-	struct unpack *unpack = calloc(1, sizeof(*unpack));
+	struct unpack *unpack;
+	unsigned char listed_sha256[HOST_UPDATE_SHA256_SIZE], sha256[HOST_UPDATE_SHA256_SIZE];
+	unsigned long long listed_size = 0;
 	int status, which;
 
+	/* (whatever an update that was cut off left: nothing reads it) */
+	remove_partial_files();
+	if (!release_list(build, &listed_size, listed_sha256, error, error_size))
+		return 0;
+	unpack = calloc(1, sizeof(*unpack));
 	if (!unpack)
 		return fail(error, error_size, "Out of memory for the update.");
+	unpack->listed_size = listed_size;
+	sha256ContextCreate(&unpack->sha256);
 	snprintf(url, sizeof(url), "https://github.com/" UPDATE_REPOSITORY "/releases/download/build-%ld/" UPDATE_ASSET,
 		build);
 	host_logf(HOST_LOG_INFO, "update: downloading %s", url);
@@ -689,6 +812,20 @@ static int download_and_install(long build, char *error, size_t error_size)
 			fail(error, error_size, "Build %ld's archive has no %s.", build, which ? UPDATE_IMAGE : UPDATE_PROGRAM);
 			status = -1;
 		}
+	}
+	/* the archive that arrived is the one the release's list names: all of
+	it, and nothing else */
+	if (status == 200)
+	{
+		sha256ContextGetHash(&unpack->sha256, sha256);
+		if ((unsigned long long)unpack->received != listed_size || memcmp(sha256, listed_sha256, sizeof(sha256)))
+		{
+			fail(error, error_size, "Build %ld's %s is not the file the release's list names, so it is not installed.",
+				build, UPDATE_ASSET);
+			status = -1;
+		}
+		else
+			host_logf(HOST_LOG_INFO, "update: the download is the file the release's list names");
 	}
 	free(unpack);
 	if (status != 200)
