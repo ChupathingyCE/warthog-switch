@@ -397,3 +397,11 @@ void game_engine_vehicle_home_forget(long object_index)
 {
 	(void)object_index;
 }
+
+/* ---------- the game files service's fetch (port/linux/src/delta_services/
+adapters/game_files_io.c, which this build leaves out with the rest of
+delta_services: browser.c's list thread asks it each round) */
+
+void delta_adapter_game_files_poll(void)
+{
+}

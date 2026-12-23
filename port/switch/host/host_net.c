@@ -235,6 +235,13 @@ int posix_socket_last_error(void)
 	return last_error;
 }
 
+/* (the desktop's test games moved to other ports on one machine: a console
+has its own ports) */
+void posix_socket_set_port_base(int base)
+{
+	(void)base;
+}
+
 /* The sockets open through these calls (posix_socket and posix_socket_accept,
 less posix_socket_close; libnx's resolver, nxlink and miniupnpc open theirs
 directly, and are not counted), and the most open at once: each new most
