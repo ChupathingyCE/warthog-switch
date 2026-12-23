@@ -314,3 +314,35 @@ void *dlsym(void *handle, const char *name)
 	(void)name;
 	return NULL;
 }
+
+/* ---------- strings and microphones (xinput_sdl.c's key names; Audio
+Setup's Microphone row and voice chat, dsound_sdl.c and voice.c) */
+
+int SDL_strcasecmp(const char *first, const char *second)
+{
+	unsigned char a, b;
+
+	do
+	{
+		a = (unsigned char)*first++;
+		b = (unsigned char)*second++;
+		if (a >= 'A' && a <= 'Z')
+			a += 'a' - 'A';
+		if (b >= 'A' && b <= 'Z')
+			b += 'a' - 'A';
+	} while (a && a == b);
+	return (int)a - (int)b;
+}
+
+/* (no microphones listed: the default, which the Switch's guest does not
+open) */
+SDL_AudioDeviceID *SDL_GetAudioRecordingDevices(int *count)
+{
+	SDL_AudioDeviceID *result = malloc(sizeof(SDL_AudioDeviceID));
+
+	if (result)
+		result[0] = 0;
+	if (count)
+		*count = 0;
+	return result;
+}
